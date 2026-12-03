@@ -58,6 +58,8 @@ jobs:
         id: signing
         shell: pwsh
         env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
@@ -65,7 +67,11 @@ jobs:
           AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
           AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
         run: |
-          if ($env:AZURE_CLIENT_ID -and $env:AZURE_SIGNING_ACCOUNT -and $env:AZURE_SIGNING_PROFILE) {
+          if ($env:SIGNPATH_API_TOKEN -and $env:SIGNPATH_ORGANIZATION_ID) {
+            Write-Host "SignPath Foundation credentials detected. Will sign app binary and NSIS installer via SignPath."
+            echo "signpath=true" >> $env:GITHUB_OUTPUT
+            echo "azure=false" >> $env:GITHUB_OUTPUT
+          } elseif ($env:AZURE_CLIENT_ID -and $env:AZURE_SIGNING_ACCOUNT -and $env:AZURE_SIGNING_PROFILE) {
             Write-Host "Azure Trusted Signing credentials detected. Installing dotnet sign tool..."
             dotnet tool install --prerelease -g sign
             $endpoint = if ($env:AZURE_SIGNING_ENDPOINT) { $env:AZURE_SIGNING_ENDPOINT } else { "https://eus.codesigning.azure.net/" }
@@ -78,11 +84,45 @@ jobs:
               }
             } | ConvertTo-Json -Depth 5
             $override | Out-File -Encoding utf8 "src-tauri/tauri.signing.json"
-            echo "enabled=true" >> $env:GITHUB_OUTPUT
+            echo "signpath=false" >> $env:GITHUB_OUTPUT
+            echo "azure=true" >> $env:GITHUB_OUTPUT
           } else {
             Write-Host "No trusted signing secrets configured; building verified unsigned NSIS installer."
-            echo "enabled=false" >> $env:GITHUB_OUTPUT
+            echo "signpath=false" >> $env:GITHUB_OUTPUT
+            echo "azure=false" >> $env:GITHUB_OUTPUT
           }
+
+      - name: Build App Binary for SignPath Signing
+        if: steps.signing.outputs.signpath == 'true'
+        run: npx tauri build --no-bundle
+
+      - name: Upload Unsigned App Binary for SignPath
+        id: upload-unsigned-app
+        if: steps.signing.outputs.signpath == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-pattu-orbit-app
+          path: src-tauri/target/release/pattu-orbit.exe
+
+      - name: Sign App Binary via SignPath Foundation
+        if: steps.signing.outputs.signpath == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'pattu-orbit' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-signed-app
+
+      - name: Stage Signed App Binary Before NSIS Packaging
+        if: steps.signing.outputs.signpath == 'true'
+        shell: pwsh
+        run: |
+          $signedExe = Get-ChildItem "dist-signed-app" -Recurse -Filter "pattu-orbit.exe" | Select-Object -First 1
+          if (-not $signedExe) { throw "Signed pattu-orbit.exe not returned by SignPath." }
+          Copy-Item $signedExe.FullName "src-tauri/target/release/pattu-orbit.exe" -Force
 
       - name: Build Standalone NSIS Installer (Pattu-Orbit-Setup.exe)
         shell: pwsh
@@ -91,7 +131,9 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         run: |
-          if ("${{ steps.signing.outputs.enabled }}" -eq "true") {
+          if ("${{ steps.signing.outputs.signpath }}" -eq "true") {
+            npx tauri bundle --bundles nsis --no-binary-patching
+          } elseif ("${{ steps.signing.outputs.azure }}" -eq "true") {
             npx tauri build --bundles nsis --config src-tauri/tauri.signing.json
           } else {
             npx tauri build --bundles nsis
@@ -101,6 +143,34 @@ jobs:
           if (-not $nsisExe) { throw "NSIS installer EXE was not produced." }
           Copy-Item $nsisExe.FullName "dist-release/Pattu-Orbit-Setup.exe" -Force
           Get-Item "dist-release/Pattu-Orbit-Setup.exe" | Select-Object Name, Length
+
+      - name: Upload Unsigned NSIS Installer for SignPath
+        id: upload-unsigned-setup
+        if: steps.signing.outputs.signpath == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-pattu-orbit-setup
+          path: dist-release/Pattu-Orbit-Setup.exe
+
+      - name: Sign NSIS Installer via SignPath Foundation
+        if: steps.signing.outputs.signpath == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'pattu-orbit' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-signed-setup
+
+      - name: Stage Signed NSIS Installer
+        if: steps.signing.outputs.signpath == 'true'
+        shell: pwsh
+        run: |
+          $signedSetup = Get-ChildItem "dist-signed-setup" -Recurse -Filter "*.exe" | Select-Object -First 1
+          if (-not $signedSetup) { throw "Signed Pattu-Orbit-Setup.exe not returned by SignPath." }
+          Copy-Item $signedSetup.FullName "dist-release/Pattu-Orbit-Setup.exe" -Force
 
       - name: Verify Silent Install, Launch, Upgrade, and Uninstall on Windows Runner
         shell: pwsh
