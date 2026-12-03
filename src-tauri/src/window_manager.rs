@@ -4,9 +4,8 @@ use crate::error::{OrbitError, OrbitLogger, OrbitResult};
 use crate::files;
 use crate::models::{
     AppSettings, AppStateSnapshot, BrowserState, CreateWindowRequest, FileDropMode, FileRecord,
-    FloatingWindowState, FullscreenMode, IngestDropResult, MonitorInfo, SavedLayout, SavedRect,
-    ShortcutConfig, SnapPreset, SystemStats, UpdateWindowContentPatch, WindowContentKind,
-    Workspace,
+    FloatingWindowState, FullscreenMode, IngestDropResult, SavedLayout, SavedRect, ShortcutConfig,
+    SnapPreset, SystemStats, UpdateWindowContentPatch, WindowContentKind, Workspace,
 };
 use crate::shortcuts;
 use crate::win_native;
@@ -208,7 +207,10 @@ impl OrbitState {
         };
 
         let width = req.width.unwrap_or(settings.default_window_width).max(320);
-        let height = req.height.unwrap_or(settings.default_window_height).max(220);
+        let height = req
+            .height
+            .unwrap_or(settings.default_window_height)
+            .max(220);
         let offset = (existing_count % 8) * 28;
         let default_x = target_mon.work_x + 48 + offset;
         let default_y = target_mon.work_y + 48 + offset;
@@ -270,7 +272,10 @@ impl OrbitState {
         let win_state = FloatingWindowState {
             id: Uuid::new_v4().to_string(),
             workspace_id: active_ws_id.clone(),
-            title: req.title.filter(|t| !t.trim().is_empty()).unwrap_or(default_title),
+            title: req
+                .title
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or(default_title),
             kind: req.kind,
             x: clamped.x,
             y: clamped.y,
@@ -304,7 +309,9 @@ impl OrbitState {
                 .map_err(|_| OrbitError::Window("State mutex poisoned".into()))?;
             let matches = guard.active_workspace_id == active_ws_id;
             if matches {
-                guard.windows.insert(win_state.id.clone(), win_state.clone());
+                guard
+                    .windows
+                    .insert(win_state.id.clone(), win_state.clone());
             }
             matches
         };
@@ -315,7 +322,11 @@ impl OrbitState {
         self.emit_state_changed(app);
         self.logger.info(
             "window",
-            &format!("Created floating window {} ({})", win_state.id, win_state.kind.as_str()),
+            &format!(
+                "Created floating window {} ({})",
+                win_state.id,
+                win_state.kind.as_str()
+            ),
         );
         Ok(win_state)
     }
@@ -384,9 +395,7 @@ impl OrbitState {
                     {
                         return;
                     }
-                    let scale = os_w
-                        .and_then(|w| w.scale_factor().ok())
-                        .unwrap_or(1.0);
+                    let scale = os_w.and_then(|w| w.scale_factor().ok()).unwrap_or(1.0);
                     let lw = (size.width as f64 / scale).max(200.0);
                     let lh = (size.height as f64 / scale).max(160.0);
                     let fs_mode = {
@@ -478,11 +487,8 @@ impl OrbitState {
                     );
                 }
                 WindowEvent::CloseRequested { .. } => {
-                    let shutting_down = state
-                        .inner
-                        .lock()
-                        .map(|g| g.shutting_down)
-                        .unwrap_or(false);
+                    let shutting_down =
+                        state.inner.lock().map(|g| g.shutting_down).unwrap_or(false);
                     if !shutting_down {
                         state.cleanup_closed_window_records(&app_handle, &win_id);
                     }
@@ -524,8 +530,10 @@ impl OrbitState {
             }
         }
         self.emit_state_changed(app);
-        self.logger
-            .info("window", &format!("Closed and released floating window {id}"));
+        self.logger.info(
+            "window",
+            &format!("Closed and released floating window {id}"),
+        );
     }
 
     pub fn cleanup_closed_window(&self, app: &AppHandle, id: &str) -> OrbitResult<()> {
@@ -546,8 +554,10 @@ impl OrbitState {
             }
         }
         self.emit_state_changed(app);
-        self.logger
-            .info("window", &format!("Closed and released floating window {id}"));
+        self.logger.info(
+            "window",
+            &format!("Closed and released floating window {id}"),
+        );
         Ok(())
     }
 
@@ -580,11 +590,7 @@ impl OrbitState {
         Ok(())
     }
 
-    pub fn duplicate_window(
-        &self,
-        app: &AppHandle,
-        id: &str,
-    ) -> OrbitResult<FloatingWindowState> {
+    pub fn duplicate_window(&self, app: &AppHandle, id: &str) -> OrbitResult<FloatingWindowState> {
         let source = self.get_window(id)?;
         let req = CreateWindowRequest {
             workspace_id: Some(source.workspace_id),
@@ -1069,10 +1075,8 @@ impl OrbitState {
                 self.db.upsert_window(&u)?;
                 if let Some(os_win) = app.get_window(&browser::os_window_label(&u.id)) {
                     let _ = os_win.set_position(LogicalPosition::new(rect.x as f64, rect.y as f64));
-                    let _ = os_win.set_size(LogicalSize::new(
-                        rect.width as f64,
-                        rect.height as f64,
-                    ));
+                    let _ =
+                        os_win.set_size(LogicalSize::new(rect.width as f64, rect.height as f64));
                     browser::sync_child_webview_bounds(
                         app,
                         &u.id,
@@ -1116,14 +1120,8 @@ impl OrbitState {
             },
             &monitors,
         );
-        let mut updated = self.move_resize_window(
-            app,
-            id,
-            clamped.x,
-            clamped.y,
-            clamped.width,
-            clamped.height,
-        )?;
+        let mut updated =
+            self.move_resize_window(app, id, clamped.x, clamped.y, clamped.width, clamped.height)?;
         updated.monitor_name = Some(target.name);
         self.db.upsert_window(&updated)?;
         if let Ok(mut guard) = self.inner.lock() {

@@ -26,20 +26,17 @@ pub fn classify_preview_kind(path: &Path, is_dir: bool) -> String {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" | "avif" => "image",
         "mp4" | "webm" | "mkv" | "mov" | "avi" | "m4v" => "video",
         "mp3" | "wav" | "ogg" | "m4a" | "flac" | "aac" => "audio",
-        "txt" | "md" | "markdown" | "json" | "ts" | "tsx" | "js" | "jsx" | "rs" | "py"
-        | "toml" | "yaml" | "yml" | "css" | "html" | "xml" | "csv" | "log" | "ini" | "sql"
-        | "ps1" | "sh" | "bat" | "cmd" | "c" | "cpp" | "h" | "hpp" | "java" | "go" | "env" => {
-            "text"
-        }
+        "txt" | "md" | "markdown" | "json" | "ts" | "tsx" | "js" | "jsx" | "rs" | "py" | "toml"
+        | "yaml" | "yml" | "css" | "html" | "xml" | "csv" | "log" | "ini" | "sql" | "ps1"
+        | "sh" | "bat" | "cmd" | "c" | "cpp" | "h" | "hpp" | "java" | "go" | "env" => "text",
         _ => "other",
     }
     .to_string()
 }
 
 pub fn entry_from_path(path: &Path) -> OrbitResult<FileEntry> {
-    let meta = fs::metadata(path).map_err(|e| {
-        OrbitError::FileSystem(format!("Cannot access '{}': {e}", path.display()))
-    })?;
+    let meta = fs::metadata(path)
+        .map_err(|e| OrbitError::FileSystem(format!("Cannot access '{}': {e}", path.display())))?;
     let is_dir = meta.is_dir();
     let name = path
         .file_name()
@@ -119,7 +116,9 @@ pub fn read_text_preview(path_str: &str) -> OrbitResult<TextPreviewResult> {
         OrbitError::FileSystem(format!("Unable to open '{}': {e}", target.display()))
     })?;
     if meta.is_dir() {
-        return Err(OrbitError::Validation("Cannot preview a folder as text".into()));
+        return Err(OrbitError::Validation(
+            "Cannot preview a folder as text".into(),
+        ));
     }
     let total_size = meta.len();
     let mut file = fs::File::open(&target)?;
@@ -143,7 +142,9 @@ pub fn rename_fs_entry(path_str: &str, new_name: &str) -> OrbitResult<FileEntry>
         || trimmed.contains('/')
         || trimmed.contains('\\')
         || trimmed.contains(':')
-        || trimmed.chars().any(|c| matches!(c, '<' | '>' | '"' | '|' | '?' | '*'))
+        || trimmed
+            .chars()
+            .any(|c| matches!(c, '<' | '>' | '"' | '|' | '?' | '*'))
     {
         return Err(OrbitError::Validation(
             "Invalid file or folder name. Special path characters are not allowed.".into(),
@@ -273,7 +274,10 @@ pub fn parse_dot_url_file(path: &Path) -> Option<String> {
     let content = fs::read_to_string(path).ok()?;
     for line in content.lines() {
         let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("URL=").or_else(|| trimmed.strip_prefix("url=")) {
+        if let Some(rest) = trimmed
+            .strip_prefix("URL=")
+            .or_else(|| trimmed.strip_prefix("url="))
+        {
             let candidate = rest.trim();
             if crate::browser::validate_http_url(candidate).is_ok() {
                 return Some(candidate.to_string());
@@ -286,7 +290,10 @@ pub fn parse_dot_url_file(path: &Path) -> Option<String> {
 pub fn open_path_with_os(path_str: &str) -> OrbitResult<()> {
     let p = PathBuf::from(path_str.trim());
     if !p.exists() {
-        return Err(OrbitError::NotFound(format!("Path does not exist: {}", p.display())));
+        return Err(OrbitError::NotFound(format!(
+            "Path does not exist: {}",
+            p.display()
+        )));
     }
     #[cfg(windows)]
     {
@@ -298,14 +305,19 @@ pub fn open_path_with_os(path_str: &str) -> OrbitResult<()> {
     }
     #[cfg(not(windows))]
     {
-        Err(OrbitError::FileSystem("OS launcher requires Windows".into()))
+        Err(OrbitError::FileSystem(
+            "OS launcher requires Windows".into(),
+        ))
     }
 }
 
 pub fn reveal_in_explorer(path_str: &str) -> OrbitResult<()> {
     let p = PathBuf::from(path_str.trim());
     if !p.exists() {
-        return Err(OrbitError::NotFound(format!("Path does not exist: {}", p.display())));
+        return Err(OrbitError::NotFound(format!(
+            "Path does not exist: {}",
+            p.display()
+        )));
     }
     #[cfg(windows)]
     {
@@ -326,7 +338,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("pattu-orbit-files-test-{name}-{}", Uuid::new_v4()));
+        let p =
+            std::env::temp_dir().join(format!("pattu-orbit-files-test-{name}-{}", Uuid::new_v4()));
         fs::create_dir_all(&p).unwrap();
         p
     }

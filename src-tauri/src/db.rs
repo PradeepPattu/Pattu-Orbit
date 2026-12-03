@@ -146,8 +146,7 @@ impl OrbitDb {
         }
 
         // Seed default workspace if none exists
-        let ws_count: i64 =
-            conn.query_row("SELECT COUNT(*) FROM workspaces", [], |r| r.get(0))?;
+        let ws_count: i64 = conn.query_row("SELECT COUNT(*) FROM workspaces", [], |r| r.get(0))?;
         if ws_count == 0 {
             conn.execute(
                 "INSERT INTO workspaces (id, name, description, is_active, window_group_label, created_at, updated_at)
@@ -297,7 +296,9 @@ impl OrbitDb {
     ) -> OrbitResult<Workspace> {
         let trimmed = name.trim();
         if trimmed.is_empty() {
-            return Err(OrbitError::Validation("Workspace name cannot be empty".into()));
+            return Err(OrbitError::Validation(
+                "Workspace name cannot be empty".into(),
+            ));
         }
         let now = Utc::now().to_rfc3339();
         let ws = Workspace {
@@ -305,7 +306,9 @@ impl OrbitDb {
             name: trimmed.to_string(),
             description: description.trim().to_string(),
             is_active: false,
-            window_group_label: group_label.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+            window_group_label: group_label
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
             created_at: now.clone(),
             updated_at: now,
         };
@@ -334,9 +337,11 @@ impl OrbitDb {
             .lock()
             .map_err(|_| OrbitError::Database("DB mutex poisoned".into()))?;
         let exists: Option<String> = conn
-            .query_row("SELECT id FROM workspaces WHERE id = ?1", params![id], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT id FROM workspaces WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
             .optional()?;
         if exists.is_none() {
             return Err(OrbitError::NotFound(format!("Workspace {id} not found")));
@@ -364,7 +369,9 @@ impl OrbitDb {
     ) -> OrbitResult<Workspace> {
         let trimmed = name.trim();
         if trimmed.is_empty() {
-            return Err(OrbitError::Validation("Workspace name cannot be empty".into()));
+            return Err(OrbitError::Validation(
+                "Workspace name cannot be empty".into(),
+            ));
         }
         let conn = self
             .conn
@@ -496,7 +503,10 @@ impl OrbitDb {
         Ok(())
     }
 
-    pub fn list_windows(&self, workspace_id: Option<&str>) -> OrbitResult<Vec<FloatingWindowState>> {
+    pub fn list_windows(
+        &self,
+        workspace_id: Option<&str>,
+    ) -> OrbitResult<Vec<FloatingWindowState>> {
         let conn = self
             .conn
             .lock()
@@ -759,12 +769,7 @@ impl OrbitDb {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
-    pub fn update_shortcut(
-        &self,
-        id: &str,
-        accelerator: &str,
-        enabled: bool,
-    ) -> OrbitResult<()> {
+    pub fn update_shortcut(&self, id: &str, accelerator: &str, enabled: bool) -> OrbitResult<()> {
         let conn = self
             .conn
             .lock()
@@ -785,7 +790,8 @@ mod tests {
     use super::*;
 
     fn temp_root(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("pattu-orbit-db-test-{tag}-{}", Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("pattu-orbit-db-test-{tag}-{}", Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -885,7 +891,10 @@ mod tests {
             id: "rec-1".into(),
             mode: "copy".into(),
             original_path: "C:\\Users\\Demo\\doc.pdf".into(),
-            stored_path: root.join("ManagedStorage\\rec-1\\doc.pdf").to_string_lossy().into(),
+            stored_path: root
+                .join("ManagedStorage\\rec-1\\doc.pdf")
+                .to_string_lossy()
+                .into(),
             display_name: "doc.pdf".into(),
             is_dir: false,
             size_bytes: 2048,

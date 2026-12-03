@@ -5,18 +5,24 @@ use tauri::Window;
 
 #[cfg(windows)]
 use windows::Win32::{
-    Foundation::{BOOL, COLORREF, HWND, LPARAM, RECT},
+    Foundation::{GetLastError, SetLastError, BOOL, COLORREF, HWND, LPARAM, RECT, WIN32_ERROR},
     Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFOEXW,
         MONITOR_DEFAULTTONEAREST,
     },
     UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
     UI::WindowsAndMessaging::{
-        GetWindowLongW, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowPos,
-        ShowWindow, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, LWA_ALPHA, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, SW_MINIMIZE, SW_RESTORE, WS_EX_LAYERED,
+        GetWindowLongW, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowPos, ShowWindow,
+        GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, LWA_ALPHA, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOSIZE, SW_MINIMIZE, SW_RESTORE, WS_EX_LAYERED,
     },
 };
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+use windows::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW;
+
+#[cfg(all(windows, target_pointer_width = "32"))]
+use windows::Win32::UI::WindowsAndMessaging::SetWindowLongW;
 
 #[cfg(windows)]
 fn hwnd_from_tauri_window(window: &Window) -> Option<HWND> {
@@ -132,6 +138,23 @@ pub fn apply_window_pin(window: &Window, pinned: bool) {
     }
 }
 
+#[cfg(windows)]
+unsafe fn set_window_ex_style(hwnd: HWND, new_style: u32) -> bool {
+    SetLastError(WIN32_ERROR(0));
+    #[cfg(target_pointer_width = "64")]
+    let prev = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_style as usize as isize);
+    #[cfg(target_pointer_width = "32")]
+    let prev = SetWindowLongW(hwnd, GWL_EXSTYLE, new_style as i32) as isize;
+    if prev == 0 {
+        let err = GetLastError();
+        if err != WIN32_ERROR(0) {
+            eprintln!("SetWindowLongPtrW(GWL_EXSTYLE) failed: {:?}", err);
+            return false;
+        }
+    }
+    true
+}
+
 pub fn apply_window_opacity(window: &Window, opacity: f64, performance_mode: bool) {
     let clamped = if performance_mode {
         1.0
@@ -142,17 +165,32 @@ pub fn apply_window_opacity(window: &Window, opacity: f64, performance_mode: boo
     #[cfg(windows)]
     if let Some(hwnd) = hwnd_from_tauri_window(window) {
         unsafe {
-            let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE);
-            let layered_flag = WS_EX_LAYERED.0 as i32;
+            SetLastError(WIN32_ERROR(0));
+            let ex_style_raw = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            if ex_style_raw == 0 {
+                let err = GetLastError();
+                if err != WIN32_ERROR(0) {
+                    eprintln!("GetWindowLongW(GWL_EXSTYLE) failed: {:?}", err);
+                    return;
+                }
+            }
+            let ex_style = ex_style_raw as u32;
+            let layered_flag = WS_EX_LAYERED.0;
             if clamped < 0.995 {
-                if (ex_style & layered_flag) == 0 {
-                    SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style | layered_flag);
+                if (ex_style & layered_flag) == 0
+                    && !set_window_ex_style(hwnd, ex_style | layered_flag)
+                {
+                    return;
                 }
                 let alpha = (clamped * 255.0).round().clamp(89.0, 255.0) as u8;
-                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
+                if let Err(err) = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA) {
+                    eprintln!("SetLayeredWindowAttributes failed: {err}");
+                }
             } else if (ex_style & layered_flag) != 0 {
-                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
-                SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style & !layered_flag);
+                if let Err(err) = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA) {
+                    eprintln!("SetLayeredWindowAttributes(opaque) failed: {err}");
+                }
+                let _ = set_window_ex_style(hwnd, ex_style & !layered_flag);
             }
         }
     }
@@ -228,10 +266,7 @@ pub fn resolve_monitor_and_clamp_rect(
             let cx = rect.x + (rect.width as i32 / 2);
             let cy = rect.y + (rect.height as i32 / 2);
             monitors.iter().find(|m| {
-                cx >= m.x
-                    && cx < m.x + m.width as i32
-                    && cy >= m.y
-                    && cy < m.y + m.height as i32
+                cx >= m.x && cx < m.x + m.width as i32 && cy >= m.y && cy < m.y + m.height as i32
             })
         })
         .or_else(|| monitors.iter().find(|m| m.is_primary))

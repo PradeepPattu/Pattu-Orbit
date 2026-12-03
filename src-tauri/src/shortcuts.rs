@@ -29,9 +29,8 @@ pub fn validate_accelerator(raw: &str) -> OrbitResult<String> {
     if norm.is_empty() {
         return Err(OrbitError::Shortcut("Shortcut cannot be empty".into()));
     }
-    norm.parse::<Shortcut>().map_err(|e| {
-        OrbitError::Shortcut(format!("Invalid shortcut '{norm}': {e}"))
-    })?;
+    norm.parse::<Shortcut>()
+        .map_err(|e| OrbitError::Shortcut(format!("Invalid shortcut '{norm}': {e}")))?;
     Ok(norm)
 }
 
@@ -86,8 +85,12 @@ pub fn sync_global_shortcuts(
             continue;
         };
         if let Err(err) = gs.register(parsed) {
-            let msg = format!("Shortcut unavailable (may be used by Windows or another app): {err}");
-            logger.warn("shortcuts", &format!("Failed registering '{}': {err}", sc.accelerator));
+            let msg =
+                format!("Shortcut unavailable (may be used by Windows or another app): {err}");
+            logger.warn(
+                "shortcuts",
+                &format!("Failed registering '{}': {err}", sc.accelerator),
+            );
             sc.conflict = Some(msg);
         }
     }

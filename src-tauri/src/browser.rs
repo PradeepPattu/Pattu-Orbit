@@ -197,7 +197,9 @@ pub fn attach_browser_child_webview(
             LogicalPosition::new(bx, by),
             LogicalSize::new(bw, bh),
         )
-        .map_err(|e| OrbitError::Browser(format!("WebView2 child creation failed for {win_id}: {e}")))?;
+        .map_err(|e| {
+            OrbitError::Browser(format!("WebView2 child creation failed for {win_id}: {e}"))
+        })?;
 
     Ok(())
 }
@@ -315,7 +317,10 @@ mod tests {
             extract_youtube_video_id("https://www.youtube.com/live/1234567890a").as_deref(),
             Some("1234567890a")
         );
-        assert_eq!(extract_youtube_video_id("https://example.com/watch?v=123456"), None);
+        assert_eq!(
+            extract_youtube_video_id("https://example.com/watch?v=123456"),
+            None
+        );
     }
 
     #[test]
@@ -324,12 +329,17 @@ mod tests {
             resolve_target_url("https://youtu.be/dQw4w9WgXcQ", false).unwrap();
         assert!(is_yt);
         assert!(!embed);
-        assert_eq!(watch_url.as_str(), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        assert_eq!(
+            watch_url.as_str(),
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        );
 
         let (embed_url, is_yt2, embed2) =
             resolve_target_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ", true).unwrap();
         assert!(is_yt2);
         assert!(embed2);
-        assert!(embed_url.as_str().starts_with("https://www.youtube.com/embed/dQw4w9WgXcQ"));
+        assert!(embed_url
+            .as_str()
+            .starts_with("https://www.youtube.com/embed/dQw4w9WgXcQ"));
     }
 }

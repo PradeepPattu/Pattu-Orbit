@@ -346,7 +346,10 @@ fn allow_preview_path(
 ) -> OrbitResult<String> {
     let p = PathBuf::from(path.trim());
     if !p.exists() {
-        return Err(OrbitError::NotFound(format!("File not found: {}", p.display())));
+        return Err(OrbitError::NotFound(format!(
+            "File not found: {}",
+            p.display()
+        )));
     }
     state.allow_file_scope(&app, &path);
     Ok(p.to_string_lossy().to_string())
@@ -550,7 +553,9 @@ fn open_logs_folder(state: State<'_, OrbitState>) -> OrbitResult<()> {
 pub fn run() {
     let root = app_data_root();
     let logger = Arc::new(OrbitLogger::new(&root.join("logs")));
-    let db = Arc::new(OrbitDb::open(&root, &logger).expect("Failed opening Pattu-Orbit SQLite database"));
+    let db = Arc::new(
+        OrbitDb::open(&root, &logger).expect("Failed opening Pattu-Orbit SQLite database"),
+    );
     let orbit_state = OrbitState::new(db, logger.clone()).expect("Failed initializing OrbitState");
 
     tauri::Builder::default()
@@ -578,7 +583,9 @@ pub fn run() {
                                 s.enabled
                                     && shortcuts::normalize_accelerator(&s.accelerator)
                                         .parse::<Shortcut>()
-                                        .map(|parsed| parsed.id() == shortcut.id() || parsed == *shortcut)
+                                        .map(|parsed| {
+                                            parsed.id() == shortcut.id() || parsed == *shortcut
+                                        })
                                         .unwrap_or(false)
                             })
                             .map(|s| s.action.clone())
@@ -607,11 +614,26 @@ pub fn run() {
             let state = app.state::<OrbitState>();
 
             // Build Windows system tray menu
-            let show_item = MenuItem::with_id(app, "tray_toggle_hub", "Show / Hide Workspace", true, None::<&str>)?;
-            let add_item = MenuItem::with_id(app, "tray_add_dropzone", "New Drop Zone", true, None::<&str>)?;
-            let exit_fs_item = MenuItem::with_id(app, "tray_exit_fs", "Exit Fullscreen", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "tray_quit", "Quit Pattu-Orbit", true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&show_item, &add_item, &exit_fs_item, &quit_item])?;
+            let show_item = MenuItem::with_id(
+                app,
+                "tray_toggle_hub",
+                "Show / Hide Workspace",
+                true,
+                None::<&str>,
+            )?;
+            let add_item = MenuItem::with_id(
+                app,
+                "tray_add_dropzone",
+                "New Drop Zone",
+                true,
+                None::<&str>,
+            )?;
+            let exit_fs_item =
+                MenuItem::with_id(app, "tray_exit_fs", "Exit Fullscreen", true, None::<&str>)?;
+            let quit_item =
+                MenuItem::with_id(app, "tray_quit", "Quit Pattu-Orbit", true, None::<&str>)?;
+            let tray_menu =
+                Menu::with_items(app, &[&show_item, &add_item, &exit_fs_item, &quit_item])?;
 
             if let Some(icon) = app.default_window_icon().cloned() {
                 TrayIconBuilder::with_id("pattu-orbit-tray")
