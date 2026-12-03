@@ -42,6 +42,7 @@ export const FloatingWindowShell: React.FC<FloatingWindowShellProps> = ({
   onRequestDropMode,
 }) => {
   const [showArrangePanel, setShowArrangePanel] = useState(false);
+  const [browserErrorVisible, setBrowserErrorVisible] = useState(false);
   const [opacityDraft, setOpacityDraft] = useState(Math.round(win.opacity * 100));
 
   useEffect(() => {
@@ -50,9 +51,12 @@ export const FloatingWindowShell: React.FC<FloatingWindowShellProps> = ({
 
   useEffect(() => {
     if (win.kind === "browser") {
-      void orbitApi.setBrowserOverlayVisible(win.id, showArrangePanel);
+      void orbitApi.setBrowserOverlayVisible(
+        win.id,
+        showArrangePanel || browserErrorVisible
+      );
     }
-  }, [showArrangePanel, win.id, win.kind]);
+  }, [showArrangePanel, browserErrorVisible, win.id, win.kind]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -83,7 +87,7 @@ export const FloatingWindowShell: React.FC<FloatingWindowShellProps> = ({
       {isFullscreen ? (
         <div
           className="orbit-header"
-          style={{ minHeight: 32, padding: "2px 10px" }}
+          style={{ height: 32, minHeight: 32, maxHeight: 32, padding: "2px 10px" }}
         >
           <div className="orbit-row">
             <span className="orbit-badge">
@@ -244,7 +248,11 @@ export const FloatingWindowShell: React.FC<FloatingWindowShellProps> = ({
           </div>
 
           {win.kind === "browser" && (
-            <BrowserChrome win={win} onUpdated={onRefresh} />
+            <BrowserChrome
+              win={win}
+              onUpdated={onRefresh}
+              onErrorVisibleChange={setBrowserErrorVisible}
+            />
           )}
         </>
       )}

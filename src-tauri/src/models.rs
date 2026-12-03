@@ -286,13 +286,25 @@ pub struct CreateWindowRequest {
     pub opacity: Option<f64>,
 }
 
+fn deserialize_some<'de, T, D>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateWindowContentPatch {
     pub title: Option<String>,
     pub kind: Option<WindowContentKind>,
+    #[serde(default, deserialize_with = "deserialize_some")]
     pub url: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_some")]
     pub file_path: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_some")]
     pub managed_record_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_some")]
     pub text_content: Option<Option<String>>,
 }
 

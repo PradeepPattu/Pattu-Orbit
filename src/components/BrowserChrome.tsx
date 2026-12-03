@@ -14,9 +14,14 @@ import { validateAndParseUrl } from "../utils/url";
 interface BrowserChromeProps {
   win: FloatingWindowState;
   onUpdated: () => void;
+  onErrorVisibleChange?: (hasError: boolean) => void;
 }
 
-export const BrowserChrome: React.FC<BrowserChromeProps> = ({ win, onUpdated }) => {
+export const BrowserChrome: React.FC<BrowserChromeProps> = ({
+  win,
+  onUpdated,
+  onErrorVisibleChange,
+}) => {
   const browser = win.browser;
   const [address, setAddress] = useState(browser?.url ?? win.url ?? "");
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -24,6 +29,12 @@ export const BrowserChrome: React.FC<BrowserChromeProps> = ({ win, onUpdated }) 
   useEffect(() => {
     setAddress(browser?.url ?? win.url ?? "");
   }, [browser?.url, win.url]);
+
+  const activeError = urlError ?? browser?.error_message ?? null;
+
+  useEffect(() => {
+    onErrorVisibleChange?.(Boolean(activeError));
+  }, [activeError, onErrorVisibleChange]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +61,7 @@ export const BrowserChrome: React.FC<BrowserChromeProps> = ({ win, onUpdated }) 
         borderBottom: "1px solid var(--border-subtle)",
         padding: "4px 8px",
         gap: 4,
+        minHeight: 36,
       }}
     >
       <form onSubmit={handleSubmit} className="orbit-row" style={{ gap: 5 }}>
@@ -117,32 +129,46 @@ export const BrowserChrome: React.FC<BrowserChromeProps> = ({ win, onUpdated }) 
         </button>
       </form>
 
-      {(urlError || browser?.error_message) && (
+      {activeError && (
         <div
           className="orbit-row-between"
           style={{
-            padding: "4px 8px",
+            padding: "8px 10px",
             borderRadius: "var(--radius-sm)",
             background: "rgba(248, 113, 113, 0.14)",
             color: "var(--danger)",
-            fontSize: 11,
+            fontSize: 11.5,
+            gap: 8,
+            flexWrap: "wrap",
           }}
         >
           <span className="orbit-row">
             <AlertCircle size={13} />
-            {urlError ?? browser?.error_message}
+            {activeError}
           </span>
-          {(browser?.url || win.url) && (
+          <div className="orbit-row">
             <button
               type="button"
               className="orbit-btn"
-              onClick={() =>
-                orbitApi.openExternalUrl(browser?.url ?? win.url ?? "")
-              }
+              onClick={() => {
+                setUrlError(null);
+                void orbitApi.browserRefresh(win.id);
+              }}
             >
-              Open External Browser
+              Retry
             </button>
-          )}
+            {(browser?.url || win.url) && (
+              <button
+                type="button"
+                className="orbit-btn orbit-btn-primary"
+                onClick={() =>
+                  orbitApi.openExternalUrl(browser?.url ?? win.url ?? "")
+                }
+              >
+                Open External Browser
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

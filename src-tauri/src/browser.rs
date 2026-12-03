@@ -175,12 +175,18 @@ pub fn attach_browser_child_webview(
         .on_page_load(move |_webview, payload| {
             let loading = matches!(payload.event(), tauri::webview::PageLoadEvent::Started);
             let url_str = payload.url().to_string();
+            let error_message = if !loading && url_str.starts_with("chrome-error://") {
+                Some("This website failed to load or restricted embedded display. Use Open External Browser to view it.".to_string())
+            } else {
+                None
+            };
             let _ = app_for_nav.emit(
                 "orbit://browser-navigated",
                 serde_json::json!({
                     "id": win_id_load,
                     "url": url_str,
                     "loading": loading,
+                    "error_message": error_message,
                 }),
             );
         });

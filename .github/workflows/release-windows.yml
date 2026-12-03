@@ -52,7 +52,7 @@ jobs:
         run: npm test
 
       - name: Run Rust Backend Unit & Integration Tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --verbose
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --verbose
 
       - name: Configure Trusted Code Signing (if secrets provided)
         id: signing
@@ -122,6 +122,11 @@ jobs:
           if (-not (Test-Path $appExe)) { throw "Installed pattu-orbit.exe not found after setup." }
           Write-Host "Verified installed binary: $appExe"
 
+          $startMenuRoot = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
+          $startMenuLnk = Get-ChildItem -Path $startMenuRoot -Recurse -Filter "*Pattu-Orbit*" -ErrorAction SilentlyContinue
+          if (-not $startMenuLnk) { throw "Start Menu shortcut not found under $startMenuRoot" }
+          Write-Host "Verified Start Menu shortcut: $($startMenuLnk[0].FullName)"
+
           $uninstReg = Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue |
             ForEach-Object { Get-ItemProperty $_.PSPath } |
             Where-Object { $_.DisplayName -like "*Pattu-Orbit*" }
@@ -149,9 +154,10 @@ jobs:
           if (-not (Test-Path $uninstaller)) { throw "Uninstaller not found at $uninstaller" }
           $pUn = Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait -PassThru
           if ($pUn.ExitCode -ne 0) { throw "Uninstaller exited with code $($pUn.ExitCode)" }
-          Start-Sleep -Seconds 2
+          Start-Sleep -Seconds 3
+          if (Test-Path $appExe) { throw "pattu-orbit.exe remained after uninstall." }
           if (-not (Test-Path $marker)) { throw "User data marker was unexpectedly removed during silent uninstall." }
-          Write-Host "Verified silent upgrade, uninstall, and user data preservation."
+          Write-Host "Verified silent upgrade, uninstall, binary removal, and user data preservation."
 
       - name: Package Pattu-Orbit-Complete.zip
         shell: pwsh

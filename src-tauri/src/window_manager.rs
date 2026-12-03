@@ -373,8 +373,18 @@ impl OrbitState {
             let state = app_handle.state::<OrbitState>();
             match event {
                 WindowEvent::Resized(size) => {
-                    let scale = app_handle
-                        .get_window(&browser::os_window_label(&win_id))
+                    if size.width < 100 || size.height < 100 {
+                        return;
+                    }
+                    let os_w = app_handle.get_window(&browser::os_window_label(&win_id));
+                    if os_w
+                        .as_ref()
+                        .and_then(|w| w.is_minimized().ok())
+                        .unwrap_or(false)
+                    {
+                        return;
+                    }
+                    let scale = os_w
                         .and_then(|w| w.scale_factor().ok())
                         .unwrap_or(1.0);
                     let lw = (size.width as f64 / scale).max(200.0);
@@ -398,14 +408,25 @@ impl OrbitState {
                     browser::sync_child_webview_bounds(&app_handle, &win_id, lw, lh, &fs_mode);
                 }
                 WindowEvent::Moved(pos) => {
-                    let scale = app_handle
-                        .get_window(&browser::os_window_label(&win_id))
+                    let os_w = app_handle.get_window(&browser::os_window_label(&win_id));
+                    if os_w
+                        .as_ref()
+                        .and_then(|w| w.is_minimized().ok())
+                        .unwrap_or(false)
+                    {
+                        return;
+                    }
+                    let scale = os_w
+                        .as_ref()
                         .and_then(|w| w.scale_factor().ok())
                         .unwrap_or(1.0);
                     let lx = (pos.x as f64 / scale).round() as i32;
                     let ly = (pos.y as f64 / scale).round() as i32;
+                    // Windows places minimized windows at (-32000, -32000); never persist those coordinates.
+                    if lx <= -16000 || ly <= -16000 {
+                        return;
+                    }
                     let monitors = win_native::enumerate_monitors();
-                    let os_w = app_handle.get_window(&browser::os_window_label(&win_id));
                     let mon_name = os_w
                         .as_ref()
                         .map(|w| win_native::monitor_for_window(w, &monitors).name);
@@ -463,7 +484,7 @@ impl OrbitState {
                         .map(|g| g.shutting_down)
                         .unwrap_or(false);
                     if !shutting_down {
-                        let _ = state.cleanup_closed_window(&app_handle, &win_id);
+                        state.cleanup_closed_window_records(&app_handle, &win_id);
                     }
                 }
                 WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
@@ -486,6 +507,25 @@ impl OrbitState {
         });
 
         Ok(())
+    }
+
+    pub fn cleanup_closed_window_records(&self, app: &AppHandle, id: &str) {
+        if let Some(browser) = app.get_webview(&browser::browser_label(id)) {
+            let _ = browser.close();
+        }
+        if let Some(chrome) = app.get_webview(&browser::chrome_label(id)) {
+            let _ = chrome.close();
+        }
+        let _ = self.db.delete_window(id);
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.windows.remove(id);
+            if guard.focused_window_id.as_deref() == Some(id) {
+                guard.focused_window_id = None;
+            }
+        }
+        self.emit_state_changed(app);
+        self.logger
+            .info("window", &format!("Closed and released floating window {id}"));
     }
 
     pub fn cleanup_closed_window(&self, app: &AppHandle, id: &str) -> OrbitResult<()> {

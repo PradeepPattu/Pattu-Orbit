@@ -24,7 +24,7 @@ use tauri::{
     AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent,
 };
 use tauri_plugin_autostart::ManagerExt as AutostartExt;
-use tauri_plugin_global_shortcut::ShortcutState;
+use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
 fn show_and_focus_hub(app: &AppHandle) {
@@ -67,7 +67,7 @@ fn show_main_hub(app: AppHandle) {
 }
 
 #[tauri::command]
-fn create_floating_window(
+async fn create_floating_window(
     app: AppHandle,
     state: State<'_, OrbitState>,
     req: CreateWindowRequest,
@@ -92,7 +92,7 @@ fn list_floating_windows(
 }
 
 #[tauri::command]
-fn focus_floating_window(
+async fn focus_floating_window(
     app: AppHandle,
     state: State<'_, OrbitState>,
     id: String,
@@ -101,7 +101,7 @@ fn focus_floating_window(
 }
 
 #[tauri::command]
-fn close_floating_window(
+async fn close_floating_window(
     app: AppHandle,
     state: State<'_, OrbitState>,
     id: String,
@@ -110,7 +110,7 @@ fn close_floating_window(
 }
 
 #[tauri::command]
-fn duplicate_floating_window(
+async fn duplicate_floating_window(
     app: AppHandle,
     state: State<'_, OrbitState>,
     id: String,
@@ -149,7 +149,7 @@ fn set_window_opacity(
 }
 
 #[tauri::command]
-fn set_window_minimized(
+async fn set_window_minimized(
     app: AppHandle,
     state: State<'_, OrbitState>,
     id: String,
@@ -218,7 +218,7 @@ fn move_window_to_monitor(
 }
 
 #[tauri::command]
-fn update_window_content(
+async fn update_window_content(
     app: AppHandle,
     state: State<'_, OrbitState>,
     id: String,
@@ -228,7 +228,7 @@ fn update_window_content(
 }
 
 #[tauri::command]
-fn browser_navigate(
+async fn browser_navigate(
     app: AppHandle,
     state: State<'_, OrbitState>,
     id: String,
@@ -276,7 +276,7 @@ fn open_external_url(app: AppHandle, url: String) -> OrbitResult<()> {
 }
 
 #[tauri::command]
-fn ingest_dropped_paths(
+async fn ingest_dropped_paths(
     app: AppHandle,
     state: State<'_, OrbitState>,
     paths: Vec<String>,
@@ -368,7 +368,7 @@ fn create_workspace(
 }
 
 #[tauri::command]
-fn switch_workspace(
+async fn switch_workspace(
     app: AppHandle,
     state: State<'_, OrbitState>,
     id: String,
@@ -392,7 +392,7 @@ fn rename_workspace(
 }
 
 #[tauri::command]
-fn delete_workspace(
+async fn delete_workspace(
     app: AppHandle,
     state: State<'_, OrbitState>,
     id: String,
@@ -425,7 +425,7 @@ fn save_workspace_layout(
 }
 
 #[tauri::command]
-fn restore_workspace_layout(
+async fn restore_workspace_layout(
     app: AppHandle,
     state: State<'_, OrbitState>,
     layout_id: String,
@@ -570,7 +570,6 @@ pub fn run() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    let pressed_str = shortcut.to_string();
                     let state = app.state::<OrbitState>();
                     let matched_action = state.inner.lock().ok().and_then(|g| {
                         g.shortcuts
@@ -578,9 +577,9 @@ pub fn run() {
                             .find(|s| {
                                 s.enabled
                                     && shortcuts::normalize_accelerator(&s.accelerator)
-                                        .eq_ignore_ascii_case(&shortcuts::normalize_accelerator(
-                                            &pressed_str,
-                                        ))
+                                        .parse::<Shortcut>()
+                                        .map(|parsed| parsed.id() == shortcut.id() || parsed == *shortcut)
+                                        .unwrap_or(false)
                             })
                             .map(|s| s.action.clone())
                     });
@@ -624,25 +623,29 @@ pub fn run() {
                         match event.id.as_ref() {
                             "tray_toggle_hub" => toggle_hub(app),
                             "tray_add_dropzone" => {
-                                let _ = st.create_floating_window(
-                                    app,
-                                    CreateWindowRequest {
-                                        workspace_id: None,
-                                        kind: crate::models::WindowContentKind::DropZone,
-                                        title: None,
-                                        url: None,
-                                        file_path: None,
-                                        managed_record_id: None,
-                                        text_content: None,
-                                        monitor_name: None,
-                                        x: None,
-                                        y: None,
-                                        width: None,
-                                        height: None,
-                                        pinned: None,
-                                        opacity: None,
-                                    },
-                                );
+                                let app_clone = app.clone();
+                                tauri::async_runtime::spawn(async move {
+                                    let st = app_clone.state::<OrbitState>();
+                                    let _ = st.create_floating_window(
+                                        &app_clone,
+                                        CreateWindowRequest {
+                                            workspace_id: None,
+                                            kind: crate::models::WindowContentKind::DropZone,
+                                            title: None,
+                                            url: None,
+                                            file_path: None,
+                                            managed_record_id: None,
+                                            text_content: None,
+                                            monitor_name: None,
+                                            x: None,
+                                            y: None,
+                                            width: None,
+                                            height: None,
+                                            pinned: None,
+                                            opacity: None,
+                                        },
+                                    );
+                                });
                             }
                             "tray_exit_fs" => {
                                 let _ = st.exit_all_fullscreen(app);

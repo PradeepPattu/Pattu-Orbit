@@ -98,7 +98,12 @@ export const App: React.FC = () => {
       }
     }).then((u) => unlisteners.push(u));
 
-    void listen<{ id: string; url: string; loading: boolean }>(
+    void listen<{
+      id: string;
+      url: string;
+      loading: boolean;
+      error_message?: string | null;
+    }>(
       "orbit://browser-navigated",
       (event) => {
         if (mode === "window" && event.payload?.id === windowId) {
@@ -111,6 +116,12 @@ export const App: React.FC = () => {
                 ...prev.browser,
                 url: event.payload.url,
                 loading: event.payload.loading,
+                error_message:
+                  event.payload.error_message !== undefined
+                    ? event.payload.error_message
+                    : event.payload.loading
+                      ? null
+                      : prev.browser.error_message,
               },
             };
           });
