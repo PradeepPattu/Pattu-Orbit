@@ -1,0 +1,10 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-release/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/tauri.signing.json
+*.log
+.DS_Store
+Thumbs.db

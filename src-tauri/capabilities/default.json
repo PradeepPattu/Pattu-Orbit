@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "orbit-default",
+  "description": "Least-privilege capabilities exclusively for Pattu-Orbit UI webviews (never granted to external browser child webviews).",
+  "windows": ["main", "orbit-chrome-*"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-maximize",
+    "core:window:allow-unmaximize",
+    "core:window:allow-close",
+    "core:window:allow-show",
+    "core:window:allow-hide",
+    "core:window:allow-set-focus",
+    "dialog:default",
+    "fs:default",
+    "global-shortcut:default",
+    "opener:default",
+    "autostart:default"
+  ]
+}
